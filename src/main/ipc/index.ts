@@ -491,6 +491,7 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
   handle('library:getRoots', () => ({
     musicRoot: paths.musicRoot,
     systemRoot: paths.systemRoot,
+    databaseFile: paths.dbFile,
     neteaseMusicRoot: settings.get('neteaseMusicRoot')
   }))
   handle('library:checkMissingAudio', () => findMissingAudioFiles(paths, getDatabase()))

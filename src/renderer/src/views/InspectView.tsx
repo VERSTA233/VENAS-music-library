@@ -12,7 +12,7 @@ interface LibraryCheckResult {
 }
 
 export default function InspectView(): React.JSX.Element {
-  const [roots, setRoots] = useState<{systemRoot: string} | null>(null)
+  const [roots, setRoots] = useState<{ systemRoot: string; databaseFile: string } | null>(null)
   const [openingDatabase, setOpeningDatabase] = useState(false)
   const [checking, setChecking] = useState<string | null>(null)
   const [checkResult, setCheckResult] = useState<LibraryCheckResult | null>(null)
@@ -123,7 +123,7 @@ export default function InspectView(): React.JSX.Element {
         <SettingRow
           icon={<Database size={19} />}
           title="音乐数据库"
-          description={roots ? `${roots.systemRoot}/.system/database/music.db` : '加载中...'}
+          description={roots ? roots.databaseFile : '加载中...'}
           action={openingDatabase ? '正在打开...' : '打开终端'}
           actionIcon={<Terminal size={16} />}
           onClick={openDatabaseTerminal}

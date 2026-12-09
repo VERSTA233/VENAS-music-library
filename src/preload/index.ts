@@ -223,7 +223,7 @@ const api = {
       ipcRenderer.on('library:maintenance', listener)
       return () => { ipcRenderer.removeListener('library:maintenance', listener) }
     },
-    getRoots: (): Promise<{ musicRoot: string; systemRoot: string; neteaseMusicRoot: string | null }> =>
+    getRoots: (): Promise<{ musicRoot: string; systemRoot: string; databaseFile: string; neteaseMusicRoot: string | null }> =>
       ipcRenderer.invoke('library:getRoots'),
     checkMissingAudio: (): Promise<MissingAudioFile[]> => ipcRenderer.invoke('library:checkMissingAudio'),
     inspectPlaylistExport: (): Promise<PlaylistExportInspection> => ipcRenderer.invoke('library:inspectPlaylistExport'),
