@@ -65,7 +65,8 @@
     │   └── song_pictures/
     │       └── <歌曲ID>.jpg           # 无专辑歌曲的独立封面缓存
     └── tools/                        # 用户另行放入的工具
-        └── ncmdump                  # 如 NCM 解码工具
+        ├── ncmdump.exe              # Windows NCM 解码工具；macOS 使用 ncmdump
+        └── sqlite3.exe              # 可选：数据库终端优先使用，否则从 PATH 查找
 ```
 
 目录和数据库会自动创建。例如，音乐目录和系统目录都选择 `/Users/你的用户名/Music/VENAS` 时，实际数据库路径为：
@@ -158,7 +159,7 @@ Windows: %APPDATA%\<应用名>\config.json
    pacman -S --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-taglib mingw-w64-ucrt-x86_64-pkgconf make tar curl
    ```
    
-   将 `C:\msys64\ucrt64\bin` 与 `C:\msys64\usr\bin` 加到开发终端的 PATH，然后重开 PowerShell。构建脚本使用 C++17 / TagLib 2.x，将写入器和所需 DLL 一起打包；已处理 UTF-16 文件路径与 UTF-8 标签。Windows 构建路径尚未在 Windows 实机验证。
+   将 `C:\msys64\ucrt64\bin` 与 `C:\msys64\usr\bin` 加到开发终端的 PATH，然后重开 PowerShell。构建脚本使用 C++17 / TagLib 2.x，将写入器和所需 DLL 一起打包；已处理 UTF-16 文件路径与 UTF-8 标签。Windows 基础构建已在本机完成；标签写入、播放中替换和安装包仍需实机专项回归。
 
 2. 打开 PowerShell，确认 Node 可用：
    
@@ -257,7 +258,7 @@ npx electron-builder --win nsis --x64 --publish never
 
 ### Music 与歌曲编辑
 
-Music 页面展示全部已入库歌曲，支持按音乐库顺序、首字母、添加时间排序，并切换升降序。搜索匹配曲名、艺术家、专辑和厂牌（支持日语罗马字、平假名、片假名匹配，例如 `memoria` 可匹配 `メモリア`）。
+Music 页面展示全部已入库歌曲，支持按音乐库顺序、首字母、添加时间、最近聆听时间和评分排序，并切换升降序。搜索匹配曲名、艺术家、专辑和厂牌（支持日语罗马字、平假名、片假名匹配，例如 `memoria` 可匹配 `メモリア`）。
 
 - 双击歌曲会以当前列表建立播放队列，双击正在播放的同一首会从头开始。
 - 单击随机播放按钮将从当前页面歌曲中开始随机播放。
@@ -347,7 +348,7 @@ Group / Label 主页显示已保存的成员列表，点击成员名进入对应
 
 数据库中保存音频文件上次写入的 Hash，当上次成功、导出信息 SHA-256、文件完整 SHA-256 和写入器版本均相同时跳过写入。
 
-写入时会覆盖数据库有值的字段，保留未指定字段。艺术家、专辑艺术家、厂牌与 Genre / Mood / Work / Theme 多值用 `/` 拼接。字段详细映射见 [标签映射说明](docs/audio-tag-writeback-handoff.md)。
+写入时会覆盖数据库有值的字段，保留未指定字段。艺术家、专辑艺术家、厂牌与 Genre / Mood / Work / Theme 多值用 `/` 拼接。字段详细映射见 [标签映射说明](docs/field-mapping.md)。
 
 ### 音乐库检查
 
@@ -361,6 +362,8 @@ Group / Label 主页显示已保存的成员列表，点击成员名进入对应
 | 无歌曲专辑       | 列出空专辑，结果弹窗可手动清理               |
 | 无歌曲艺术家 / 厂牌 | 按关联关系检查，结果弹窗可手动清理             |
 | 重名艺术家 / 厂牌  | 列出同名记录及其类型、ID，供人工核对           |
+
+数据库终端：Windows 优先使用 `.system/tools/sqlite3.exe`，找不到时从 PATH 查找 `sqlite3.exe`；macOS 使用 Terminal 中的 `sqlite3` 打开当前 `music.db`。
 
 ## 软件架构
 

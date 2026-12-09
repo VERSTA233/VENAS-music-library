@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, dialog, ipcMain, powerMonitor } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain, powerMonitor, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { settings } from './settings'
@@ -30,8 +30,8 @@ function createWindow(): void {
     height: 800,
     show: false,
     autoHideMenuBar: true,
-    /* 让 Web 内容延伸到交通灯区域，标题栏与侧栏/内容区使用同一套深色材质。 */
-    titleBarStyle: 'hiddenInset',
+    /* macOS 让 Web 内容延伸到交通灯区域；Windows 保留系统标题栏，窗口按钮和贴靠由系统处理。 */
+    titleBarStyle: process.platform === 'win32' ? 'default' : 'hiddenInset',
     backgroundColor: colors.app,
     webPreferences: {
       /* package.json 为 "type": "module"，electron-vite 会把 preload 输出为 .mjs，扩展名必须对上 */
@@ -91,6 +91,7 @@ async function ensureLibraryRoot(): Promise<{ musicRoot: string; systemRoot: str
 
 app.whenReady().then(async () => {
   electronApp.setAppUserModelId('com.venas.app')
+  if (process.platform === 'win32') nativeTheme.themeSource = 'dark'
   nowPlaying = startNowPlaying((command) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('playback:remoteCommand', command)
   })
