@@ -102,6 +102,20 @@ import type { SongUpdateData, ArtistAliasType, ArtistUpdateData, AlbumUpdateData
 import { isListSortPreference, normalizeListSortPreferences } from '../../shared/listSorting'
 
 /* 注册全部 IPC handler，供 preload 暴露给渲染进程调用 */
+/*
+ * electron-vite dev 的渲染服务器与当前 Electron 进程绑定；app.relaunch 会拉起一个
+ * 没有页面、也没有开发服务器的裸 Electron。开发模式只退出，由开发者重新运行 npm run dev。
+ */
+function relaunchAfterPathChange(): void {
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    console.warn('[VENAS] 目录已切换。开发模式下请重新运行 npm run dev。')
+    app.quit()
+    return
+  }
+  app.relaunch()
+  app.exit(0)
+}
+
 export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: AudioOutputRuntime): void {
   const notifyCoverUpdate = (target: Parameters<typeof affectedCovers>[1]): void => {
     const update = affectedCovers(getDatabase(), target)
@@ -531,8 +545,7 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
     /* 目录选择后的确认步骤只修改配置并重启，绝不复制、移动或删除任何音频文件。 */
     if (!musicRoot || !existsSync(musicRoot)) throw new Error('目标音乐目录不存在')
     settings.set('musicRoot', musicRoot)
-    app.relaunch()
-    app.exit(0)
+    relaunchAfterPathChange()
     return true
   })
 
@@ -581,8 +594,7 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
           openDatabase(paths.dbFile)
           throw error
         }
-        app.relaunch()
-        app.exit(0)
+        relaunchAfterPathChange()
         return true
       }
 
@@ -598,7 +610,6 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
         try {
           if (databaseClosed) openDatabase(paths.dbFile)
         } catch {
-          app.relaunch()
           app.exit(1)
           return false
         }
@@ -612,8 +623,7 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
       } catch {
         /* 新副本已经校验并提交配置；清理失败保留旧目录，仍重启到新库。 */
       }
-      app.relaunch()
-      app.exit(0)
+      relaunchAfterPathChange()
       return true
     } finally {
       choosingSystemRoot = false

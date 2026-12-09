@@ -355,6 +355,7 @@ node scripts/test-ui.mjs tests/fullPlayerVisualizationUi.tsx --app-styles
 - Windows 窗口使用系统标题栏，并在 `win32` 下设置 `nativeTheme.themeSource = 'dark'`；macOS 保留 `hiddenInset` 与 Now Playing。
 - 网易云导入同时处理选定目录及其 `VipSongsDownload` 子目录的根层文件；两处根层的 `.txt` 说明文件会在导入前自动删除，结果弹窗显示清理数量。
 - 系统目录切换不再拒绝已有 `.system`：数据库健康时直接接管，保留旧系统目录作为备份；只有目标没有 `.system` 时才复制当前系统数据创建新目录。
+- 开发模式下切换音乐/系统目录不再调用 `app.relaunch()`：electron-vite 的渲染服务器会随旧进程退出，重拉会得到没有页面的 VENAS。现在开发模式退出并提示重新运行 `npm run dev`；打包版仍自动重启。
 - 已更新 `README.md` 与 `docs/architecture.md` 的过期条目：修正标签映射链接、歌曲排序说明、`ncmdump.exe`/`sqlite3.exe` 工具位置，以及已删除文档和缺失源码/测试条目。
 - 本次已执行：`npm run typecheck` 通过；`npm run test:windows-support` 5 项通过。未执行：真实 NCM 解码、数据库终端窗口点击验证、Windows 标签写入/播放中替换、Windows 安装包打包。
 - `package.json` / `package-lock.json` 保留 Windows 下 `npm install` 产生的 `allowScripts` 与依赖锁定更新；`tsconfig.*.tsbuildinfo` 为本地构建产物，已删除并继续由 `.gitignore` 忽略。
