@@ -35,6 +35,8 @@ export interface NeteaseImportResult {
   /* audioFiles 中没有内嵌封面的文件名（Append 内的最终文件名）。 */
   missingCoverFiles: string[]
   failedFiles: { fileName: string; message: string }[]
+  /* 导入前自动删除的根层 .txt 说明文件。 */
+  removedJunkFiles: string[]
 }
 
 export interface CoverUpdate {

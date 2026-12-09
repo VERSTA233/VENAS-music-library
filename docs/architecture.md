@@ -111,7 +111,7 @@ flowchart LR
 | `maintenance.ts`           | 协调排他维护任务及其 UI 状态。               |
 | `migratedAppendSources.ts` | 临时记录入库/重命名后的旧播放路径映射。            |
 | `ncmCover.ts`              | 为 NCM 转换准备本地封面。                 |
-| `neteaseImport.ts`         | 导入网易云目录根层文件、解码 NCM 并移动到 Append。 |
+| `neteaseImport.ts`         | 导入网易云目录及 `VipSongsDownload` 根层文件、解码 NCM 并移动到 Append；清理根层 txt 说明文件。 |
 | `neteaseTags.ts`           | 识别和处理网易云 `163 key` 标签。          |
 | `orphanCleanup.ts`         | 收集并清理编辑后失去歌曲关联的专辑/艺术家及图片。       |
 | `paths.ts`                 | 从音乐/系统根目录推导实际文件路径。              |

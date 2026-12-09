@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { findWindowsSqlite, windowsDatabaseTerminal } from '../src/main/databaseTerminal'
 import { libraryPaths } from '../src/main/library/paths'
+import { removeJunkTextFiles, resolveNeteaseDirectories } from '../src/main/library/neteaseImport'
 
 test('Windows database terminal passes Unicode and shell characters as data, not code', () => {
   const binary = String.raw`D:\工具 & 音乐\sqlite3.exe`
@@ -53,6 +54,44 @@ test('reports a missing sqlite3.exe without guessing', () => {
   const root = mkdtempSync(join(tmpdir(), 'venas-sqlite-missing-'))
   try {
     assert.throws(() => findWindowsSqlite(libraryPaths(root, root), { PATH: '', Path: '' }), /sqlite3\.exe/)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('resolves CloudMusic root and VipSongsDownload in both directions', () => {
+  const root = mkdtempSync(join(tmpdir(), 'venas-netease-dirs-'))
+  try {
+    const vip = join(root, 'VipSongsDownload')
+    mkdirSync(vip)
+    assert.deepEqual(resolveNeteaseDirectories(root), [root, vip])
+    assert.deepEqual(resolveNeteaseDirectories(vip), [root, vip])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('removes only root-level txt junk from each Netease directory', () => {
+  const root = mkdtempSync(join(tmpdir(), 'venas-netease-txt-'))
+  try {
+    const vip = join(root, 'VipSongsDownload')
+    const meta = join(vip, 'meta')
+    mkdirSync(meta, { recursive: true })
+    writeFileSync(join(root, '说明.txt'), '')
+    writeFileSync(join(root, 'keep.lrc'), '')
+    writeFileSync(join(root, 'track.ncm'), '')
+    writeFileSync(join(vip, '拷贝后其他播放器不可播放的解决方案.txt'), '')
+    writeFileSync(join(meta, 'keep.txt'), '')
+    const rootResult = removeJunkTextFiles(root)
+    assert.deepEqual(rootResult.removed, ['说明.txt'])
+    assert.deepEqual(rootResult.failed, [])
+    assert.ok(!existsSync(join(root, '说明.txt')))
+    assert.ok(existsSync(join(root, 'keep.lrc')))
+    assert.ok(existsSync(join(root, 'track.ncm')))
+    assert.ok(existsSync(join(vip, '拷贝后其他播放器不可播放的解决方案.txt')))
+    const vipResult = removeJunkTextFiles(vip)
+    assert.deepEqual(vipResult.removed, ['拷贝后其他播放器不可播放的解决方案.txt'])
+    assert.ok(existsSync(join(meta, 'keep.txt')))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

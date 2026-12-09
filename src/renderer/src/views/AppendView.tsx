@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CirclePlus, FileOutput, ImageOff, Inbox, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { CirclePlus, FileOutput, ImageOff, Inbox, RefreshCw, Trash2, TriangleAlert, X } from 'lucide-react'
 import type { AppendEntry, NeteaseImportResult } from '../../../shared/types'
 import IngestModal from '../components/IngestModal'
 import Cover from '../components/Cover'
@@ -204,6 +204,11 @@ export default function AppendView({ active = true }: { active?: boolean }): Rea
                     </div>
                   ))}
                 </>
+              )}
+              {neteaseResult.removedJunkFiles.length > 0 && (
+                <div className="mt-4 flex items-center gap-2 px-3 text-xs text-neutral-500" title={neteaseResult.removedJunkFiles.join('\n')}>
+                  <Trash2 size={15} />已自动清理 {neteaseResult.removedJunkFiles.length} 个 txt 说明文件。
+                </div>
               )}
             </div>
           </div>

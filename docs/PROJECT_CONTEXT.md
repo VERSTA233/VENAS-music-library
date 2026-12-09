@@ -353,6 +353,7 @@ node scripts/test-ui.mjs tests/fullPlayerVisualizationUi.tsx --app-styles
 - 已补 Windows NCM 工具路径：Windows 读取 `.system/tools/ncmdump.exe`，macOS 仍为 `ncmdump`；NCM 解码进程使用 `windowsHide`，失败提示包含实际工具路径。
 - 新 `src/main/databaseTerminal.ts`：Windows 优先 `.system/tools/sqlite3.exe`，其次从 PATH 查找；通过环境变量和 PowerShell `Start-Process` 打开独立终端，避免把路径拼进命令源码。macOS 仍使用 Terminal/osascript。
 - Windows 窗口使用系统标题栏，并在 `win32` 下设置 `nativeTheme.themeSource = 'dark'`；macOS 保留 `hiddenInset` 与 Now Playing。
+- 网易云导入同时处理选定目录及其 `VipSongsDownload` 子目录的根层文件；两处根层的 `.txt` 说明文件会在导入前自动删除，结果弹窗显示清理数量。
 - 已更新 `README.md` 与 `docs/architecture.md` 的过期条目：修正标签映射链接、歌曲排序说明、`ncmdump.exe`/`sqlite3.exe` 工具位置，以及已删除文档和缺失源码/测试条目。
 - 本次已执行：`npm run typecheck` 通过；`npm run test:windows-support` 5 项通过。未执行：真实 NCM 解码、数据库终端窗口点击验证、Windows 标签写入/播放中替换、Windows 安装包打包。
 - `package.json` / `package-lock.json` 保留 Windows 下 `npm install` 产生的 `allowScripts` 与依赖锁定更新；`tsconfig.*.tsbuildinfo` 为本地构建产物，已删除并继续由 `.gitignore` 忽略。
