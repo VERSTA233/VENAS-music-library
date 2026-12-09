@@ -120,7 +120,7 @@ flowchart LR
 | `reload.ts`                | 替换/重命名音频及重载/设置封面。               |
 | `repairDurations.ts`       | 启动时修复缺失的 Ogg 时长。                |
 | `scanner.ts`               | 扫描 Append 文件及读取待入库封面。           |
-| `systemMigration.ts`       | 复制、校验并切换 `.system` 目录。          |
+| `systemMigration.ts`       | 只读检查并接管已有健康 `.system`；不存在时才复制、校验并切换。 |
 
 ## `src/preload/` 与 `src/shared/`
 
@@ -280,6 +280,7 @@ flowchart LR
 | `playlistExport.test.ts`          | M3U 导出的顺序、缺失文件与原子替换。 |
 | `sharedComponentsUi.tsx`          | 共享控件交互、歌曲提交字段转换。     |
 | `songEditHeaderUi.tsx`            | 歌曲编辑顶栏保存/关闭操作。       |
+| `systemMigration.test.ts`         | 已有 `.system` 数据库检查与接管规则。 |
 | `tagOrdering.test.ts`             | Tag 字母序与年月时间序。       |
 | `thumbnailCache.test.ts`          | 缩略图缓存、可见性与失效。        |
 | `windowsSupport.test.ts`          | Windows 数据库终端参数与 NCM 工具路径。 |

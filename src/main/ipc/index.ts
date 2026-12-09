@@ -27,7 +27,7 @@ import {
 import { deleteLibrarySong } from '../library/deleteSong'
 import { cleanEmptyLibraryRecords } from '../library/healthCleanup'
 import { createArtistSelectionResolver } from '../library/artistSelection'
-import { copyAndVerifySystemDirectory } from '../library/systemMigration'
+import { copyAndVerifySystemDirectory, inspectSystemDirectory } from '../library/systemMigration'
 import { recordMigratedAppendSource } from '../library/migratedAppendSources'
 import { importNeteaseMusic } from '../library/neteaseImport'
 import { PlaylistExporter } from '../library/playlistExport'
@@ -561,12 +561,30 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
       if (result.canceled || result.filePaths.length === 0) return false
 
       const newSystemRoot = await realpath(result.filePaths[0])
+      const currentSystemRoot = await realpath(paths.systemRoot)
+      if (newSystemRoot === currentSystemRoot) return false
+
       const currentSystem = await realpath(paths.system)
       const relativeToCurrent = relative(currentSystem, newSystemRoot)
-      if (newSystemRoot === currentSystem || (!isAbsolute(relativeToCurrent) && !relativeToCurrent.startsWith('..'))) {
+      if (!isAbsolute(relativeToCurrent) && !relativeToCurrent.startsWith('..')) {
         throw new Error('新的系统目录不能位于当前 .system 文件夹内')
       }
-      if (existsSync(join(newSystemRoot, '.system'))) throw new Error('目标目录下已存在 .system 文件夹，请另选一个目录')
+
+      const existing = inspectSystemDirectory(newSystemRoot)
+      if (existing.exists) {
+        if (!existing.valid) throw new Error(`目标 .system 数据库不可用：${existing.error ?? '未知错误'}。请选择其他目录，或先修复该数据库。`)
+        /* 已有健康数据库：直接接管，不复制、不删除当前系统目录。 */
+        closeDatabase()
+        try {
+          settings.set('systemRoot', newSystemRoot)
+        } catch (error) {
+          openDatabase(paths.dbFile)
+          throw error
+        }
+        app.relaunch()
+        app.exit(0)
+        return true
+      }
 
       await maintenance.begin()
       let databaseClosed = false

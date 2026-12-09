@@ -98,7 +98,7 @@ export default function SettingsView(): React.JSX.Element {
           <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.035]">
             <SettingRow icon={<FolderCog size={19} />} title="音乐目录" description={roots?.musicRoot ?? '加载中...'} action={selectingMusicRoot ? '正在扫描...' : '更改目录'} onClick={pickMusicRoot} disabled={selectingMusicRoot} />
             <div className="mx-5 border-t border-white/[0.08]" />
-            <SettingRow icon={<HardDrive size={19} />} title="系统目录" description={roots?.systemRoot ?? '加载中...'} action={changingSystemRoot ? '正在迁移...' : '更改目录'} onClick={changeSystemRoot} disabled={changingSystemRoot} />
+            <SettingRow icon={<HardDrive size={19} />} title="系统目录" description={roots?.systemRoot ?? '加载中...'} action={changingSystemRoot ? '正在切换...' : '更改目录'} onClick={changeSystemRoot} disabled={changingSystemRoot} />
             <div className="mx-5 border-t border-white/[0.08]" />
             <SettingRow icon={<Music2 size={19} />} title="网易云音乐目录" description={roots?.neteaseMusicRoot ?? '尚未选择'} action="选择目录" onClick={pickNeteaseMusicRoot} />
           </div>

@@ -102,7 +102,7 @@ React views / components / Zustand stores
 - `config.json` 在 Electron userData。macOS 通常为 `~/Library/Application Support/VENAS/config.json`，Windows 为 `%APPDATA%/<应用名>/config.json`；实际以 `app.getPath('userData')` 为准。
 - 配置保存目录、音量/静音、无缝开关、macOS 输出后端、播放队列/位置/随机轮次、导航会话、列表排序。恢复会话不自动出声；搜索词和临时编辑弹窗不跨重启保存。
 - 音乐根目录切换：扫描目标 Music 中的匹配与缺失项，确认后改配置并重启，绝不移动音频。
-- 系统目录切换：排他维护、关闭 DB、复制到目标卷临时目录、逐文件大小/数量/SHA-256 校验、命名为 `.system`、更新配置，再清理旧目录并重启。目标已有 `.system` 则拒绝；旧目录清理失败时保留旧副本。
+- 系统目录切换：目标已有 `.system` 时先只读打开数据库并执行 `quick_check`，确认 `songs` 表存在且数据库健康后直接接管并更新配置，不复制、不删除旧目录；目标没有 `.system` 时才排他维护、关闭 DB、复制到目标卷临时目录、逐文件大小/数量/SHA-256 校验、命名为 `.system`、更新配置，再清理旧目录并重启。目标 `.system` 存在但数据库缺失/损坏时拒绝切换；旧目录清理失败时保留旧副本。
 - 不恢复常规 `.system/cache`、`assets/ui`、`logs` 目录。临时任务目录有独立用途，不能一概当垃圾删除。
 - 迁移真实库前退出应用/完成安全数据库备份，不能在 WAL 活跃时随手只拷 `music.db`。音乐库数据不随 Git clone 迁移。
 
@@ -354,6 +354,7 @@ node scripts/test-ui.mjs tests/fullPlayerVisualizationUi.tsx --app-styles
 - 新 `src/main/databaseTerminal.ts`：Windows 优先 `.system/tools/sqlite3.exe`，其次从 PATH 查找；通过环境变量和 PowerShell `Start-Process` 打开独立终端，避免把路径拼进命令源码。macOS 仍使用 Terminal/osascript。
 - Windows 窗口使用系统标题栏，并在 `win32` 下设置 `nativeTheme.themeSource = 'dark'`；macOS 保留 `hiddenInset` 与 Now Playing。
 - 网易云导入同时处理选定目录及其 `VipSongsDownload` 子目录的根层文件；两处根层的 `.txt` 说明文件会在导入前自动删除，结果弹窗显示清理数量。
+- 系统目录切换不再拒绝已有 `.system`：数据库健康时直接接管，保留旧系统目录作为备份；只有目标没有 `.system` 时才复制当前系统数据创建新目录。
 - 已更新 `README.md` 与 `docs/architecture.md` 的过期条目：修正标签映射链接、歌曲排序说明、`ncmdump.exe`/`sqlite3.exe` 工具位置，以及已删除文档和缺失源码/测试条目。
 - 本次已执行：`npm run typecheck` 通过；`npm run test:windows-support` 5 项通过。未执行：真实 NCM 解码、数据库终端窗口点击验证、Windows 标签写入/播放中替换、Windows 安装包打包。
 - `package.json` / `package-lock.json` 保留 Windows 下 `npm install` 产生的 `allowScripts` 与依赖锁定更新；`tsconfig.*.tsbuildinfo` 为本地构建产物，已删除并继续由 `.gitignore` 忽略。

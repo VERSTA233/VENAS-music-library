@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, createReadStream, existsSync } from 'node:fs'
 import { copyFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { join, relative } from 'node:path'
+import Database from 'better-sqlite3'
 import type { LibraryPaths } from './paths'
 import type { LibraryMaintenanceState } from '../../shared/types'
 
@@ -9,6 +10,37 @@ interface TreeEntry {
   type: 'directory' | 'file'
   size: number
   path: string
+}
+
+export interface SystemDirectoryInspection {
+  exists: boolean
+  valid: boolean
+  error?: string
+  songCount?: number
+}
+
+/* 只读检查目标 .system；用于接管已有系统目录时确认数据库可正常打开。 */
+export function inspectSystemDirectory(systemRoot: string): SystemDirectoryInspection {
+  const systemDirectory = join(systemRoot, '.system')
+  if (!existsSync(systemDirectory)) return { exists: false, valid: false }
+  const dbFile = join(systemDirectory, 'database', 'music.db')
+  if (!existsSync(dbFile)) return { exists: true, valid: false, error: '缺少 database/music.db' }
+
+  let database: Database.Database | null = null
+  try {
+    database = new Database(dbFile, { readonly: true, fileMustExist: true })
+    database.pragma('busy_timeout = 2000')
+    const check = String(database.pragma('quick_check', { simple: true }))
+    if (check !== 'ok') return { exists: true, valid: false, error: `数据库完整性检查失败：${check}` }
+    const hasSongs = database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'songs'").get()
+    if (!hasSongs) return { exists: true, valid: false, error: '数据库缺少 songs 表' }
+    const row = database.prepare('SELECT COUNT(*) AS count FROM songs').get() as { count: number }
+    return { exists: true, valid: true, songCount: row.count }
+  } catch (error) {
+    return { exists: true, valid: false, error: error instanceof Error ? error.message : String(error) }
+  } finally {
+    database?.close()
+  }
 }
 
 /* 复制系统目录到同一目标卷的临时路径，逐文件校验 SHA-256 后才原子命名为 .system。 */

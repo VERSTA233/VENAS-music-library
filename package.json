@@ -33,6 +33,7 @@
     "test:artist-ingest": "node scripts/test-node.mjs artist-ingest",
     "test:artist-aliases": "node scripts/test-node.mjs artist-aliases",
     "test:windows-support": "node scripts/test-node.mjs windows-support",
+    "test:system-migration": "node scripts/test-node.mjs system-migration",
     "test:artist-aliases:ui": "node scripts/test-ui.mjs tests/artistAliasUi.tsx",
     "test:artist-members:ui": "node scripts/test-ui.mjs tests/artistMembersUi.tsx"
   },

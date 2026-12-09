@@ -84,6 +84,8 @@ macOS:   ~/Library/Application Support/<应用名>/config.json
 Windows: %APPDATA%\<应用名>\config.json
 ```
 
+在 **Settings → 存储位置** 更改系统目录时，目标父目录如果已有健康 `.system`，程序会直接接管并使用其中的数据库，不会复制或删除现有系统目录；只有目标没有 `.system` 时才会复制当前系统数据创建新目录。已有 `.system` 但数据库缺失或损坏时会拒绝切换并提示原因。
+
 ---
 
 ## 项目构建
