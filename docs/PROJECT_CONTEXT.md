@@ -354,6 +354,7 @@ node scripts/test-ui.mjs tests/fullPlayerVisualizationUi.tsx --app-styles
 - 新 `src/main/databaseTerminal.ts`：Windows 优先 `.system/tools/sqlite3.exe`，其次从 PATH 查找；通过环境变量和 PowerShell `Start-Process` 打开独立终端，避免把路径拼进命令源码。macOS 仍使用 Terminal/osascript。
 - Windows 窗口使用系统标题栏，并在 `win32` 下设置 `nativeTheme.themeSource = 'dark'`；macOS 保留 `hiddenInset` 与 Now Playing。
 - 网易云导入同时处理选定目录及其 `VipSongsDownload` 子目录的根层文件；两处根层的 `.txt` 说明文件会在导入前自动删除，结果弹窗显示清理数量。
+- 当前 Windows `ncmdump.exe` 不支持 `--output`，只接受输入文件并在源文件旁输出。导入会先把 NCM 复制到 `.system/tools/.ncmdump-*` 临时目录（有本地封面时写入补丁副本），直接执行 `ncmdump <副本>`，再移动解码结果，避免污染网易云下载目录。
 - 系统目录切换不再拒绝已有 `.system`：数据库健康时直接接管，保留旧系统目录作为备份；只有目标没有 `.system` 时才复制当前系统数据创建新目录。
 - 开发模式下切换音乐/系统目录不再调用 `app.relaunch()`：electron-vite 的渲染服务器会随旧进程退出，重拉会得到没有页面的 VENAS。现在开发模式退出并提示重新运行 `npm run dev`；打包版仍自动重启。
 - 已更新 `README.md` 与 `docs/architecture.md` 的过期条目：修正标签映射链接、歌曲排序说明、`ncmdump.exe`/`sqlite3.exe` 工具位置，以及已删除文档和缺失源码/测试条目。

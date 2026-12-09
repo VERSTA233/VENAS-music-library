@@ -2,7 +2,6 @@ import { execFile } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   renameSync,
@@ -98,15 +97,20 @@ function findDecodedAudio(directory: string): string | null {
   return files[0].path
 }
 
-/* 未内嵌封面的 NCM 先在临时目录生成补好封面的同名副本；ncmdump 按输入文件名命名输出，副本须保持原名。 */
-function decodeSource(source: PendingFile, sourceDirectory: string, temporaryDirectory: string): string {
-  const patchDirectory = join(temporaryDirectory, 'source')
-  mkdirSync(patchDirectory)
+/*
+ * 当前 Windows ncmdump 不支持 --output：它只接受输入文件，并在输入文件旁写解码结果。
+ * 因此先复制到临时目录，有需要的封面补丁也写在这份副本上，避免污染网易云下载目录。
+ */
+function stageNcmSource(source: PendingFile, sourceDirectory: string, temporaryDirectory: string): string {
+  const workingCopy = join(temporaryDirectory, source.name)
   try {
-    return prepareNcmWithLocalCover(source.path, join(sourceDirectory, 'meta'), join(patchDirectory, source.name)) ?? source.path
+    const patched = prepareNcmWithLocalCover(source.path, join(sourceDirectory, 'meta'), workingCopy)
+    if (patched) return patched
   } catch {
-    return source.path
+    /* 读取封面结构失败时按原文件解码。 */
   }
+  copyFileSync(source.path, workingCopy)
+  return workingCopy
 }
 
 /*
@@ -155,7 +159,8 @@ export async function importNeteaseMusic(paths: LibraryPaths, sourceDirectory: s
     for (const source of sourceFiles.filter((file) => extname(file.name).toLowerCase() === '.ncm')) {
       const temporaryDirectory = mkdtempSync(join(paths.tools, '.ncmdump-'))
       try {
-        await execFileAsync(paths.ncmdump, ['--output', temporaryDirectory, decodeSource(source, directory, temporaryDirectory)], { windowsHide: true })
+        const staged = stageNcmSource(source, directory, temporaryDirectory)
+        await execFileAsync(paths.ncmdump, [staged], { windowsHide: true })
         const decodedPath = findDecodedAudio(temporaryDirectory)
         if (!decodedPath) throw new Error('解码工具没有生成唯一的 MP3 或 FLAC 文件')
         await prepareForAppend(decodedPath)

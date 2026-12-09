@@ -329,7 +329,7 @@ Group / Label 主页显示已保存的成员列表，点击成员名进入对应
 
 ### 网易云音乐导入
 
-先在 **Settings → 存储位置** 选择网易云音乐下载目录，并将适配当前平台的解码工具放入 `.system/tools/`，保证它可执行。Windows 客户端通常同时使用 `CloudMusic` 根目录和 `VipSongsDownload` 子目录，导入会处理这两部分的根层文件，并自动删除根层的 `.txt` 说明文件（例如“拷贝后其他播放器不可播放的解决方案.txt”）。点击 Append 右上角“解码网易云音乐”按钮后：
+先在 **Settings → 存储位置** 选择网易云音乐下载目录，并将适配当前平台的解码工具放入 `.system/tools/`，保证它可执行。Windows 客户端通常同时使用 `CloudMusic` 根目录和 `VipSongsDownload` 子目录，导入会处理这两部分的根层文件，并自动删除根层的 `.txt` 说明文件（例如“拷贝后其他播放器不可播放的解决方案.txt”）。程序会先把 NCM 复制到 `.system/tools/.ncmdump-*` 临时目录再解码，不会在网易云下载目录生成解码文件。点击 Append 右上角“解码网易云音乐”按钮后：
 
 1. 解码下载目录根层的 NCM，将结果移动到 Append；只有导入成功后才删除对应 NCM 源文件。
 2. 将根层 MP3、FLAC 和 LRC 移动到 Append。
