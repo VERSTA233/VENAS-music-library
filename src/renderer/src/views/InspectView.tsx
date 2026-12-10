@@ -140,7 +140,7 @@ export default function InspectView(): React.JSX.Element {
         <div className="mx-5 border-t border-white/[0.08]" />
         <SettingRow icon={<Database size={19} />} title="数据库关联检查" description="检查无歌曲专辑、无歌曲艺术家/厂牌和重名记录" action={checking === 'database' ? '检查中...' : '检查'} onClick={() => runCheck('database')} disabled={checking != null || cleaning} />
         <div className="mx-5 border-t border-white/[0.08]" />
-        <SettingRow icon={<Image size={19} />} title="封面检查" description="自动重建缺失封面缓存，并检查未关联图片" action={checking === 'cover' ? '检查中...' : '检查并修复'} onClick={() => runCheck('cover')} disabled={checking != null || cleaning} />
+        <SettingRow icon={<Image size={19} />} title="封面检查" description="自动重建缺失封面缓存，并检查未关联图片" action={checking === 'cover' ? '检查中...' : '检查'} onClick={() => runCheck('cover')} disabled={checking != null || cleaning} />
       </div>
       {checkResult && <CheckResult key={checkResult.title} result={checkResult} busy={cleaning || checking != null} onClean={cleanSection} onClose={() => { setCheckResult(null); setCleanupMessage(null) }} />}
       {cleanupMessage && <p role="status" className="mt-3 text-xs text-neutral-400">{cleanupMessage}</p>}
@@ -178,7 +178,7 @@ function CheckResult({ result, busy, onClean, onClose }: { result: LibraryCheckR
           <button type="button" disabled={busy} onClick={onClose} className="inline-flex h-7 items-center justify-center text-xs text-neutral-500 transition hover:text-white disabled:opacity-40">关闭</button>
         </div>
       </div>
-      {result.note && <p className="border-b border-white/[0.08] px-4 py-2 text-xs text-neutral-500">{result.note}</p>}
+      {result.note && total > 0 && <p className="border-b border-white/[0.08] px-4 py-2 text-xs text-neutral-500">{result.note}</p>}
       {total === 0 ? (
         <p className="px-4 py-4 text-sm text-neutral-500">没有问题</p>
       ) : visibleSections.map((section) => (
