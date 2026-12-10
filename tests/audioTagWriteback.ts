@@ -106,7 +106,9 @@ async function run(): Promise<void> {
   cancelWriter.start(); const sameTask = cancelWriter.start()
   assert.equal(sameTask.taskId, cancelWriter.progress?.taskId)
   await cancelWriter.completion
-  assert.equal(cancelWriter.progress?.status, 'cancelled'); assert.equal(cancelWriter.progress?.completed, 1)
+  assert.equal(cancelWriter.progress?.status, 'cancelled')
+  // 4 路并行核对时，取消请求会让当前在途批次完成，但不会再启动后续歌曲。
+  assert.ok((cancelWriter.progress?.completed ?? 0) >= 1 && (cancelWriter.progress?.completed ?? 0) < 5)
   const state = { status: 'succeeded', metadata_hash: 'meta', file_hash: 'file', writer_version: AUDIO_TAG_WRITER_VERSION }
   for (const status of ['pending', 'writing', 'failed']) assert(!canSkipAudioTags({ ...state, status }, 'meta', 'file'))
   assert(canSkipAudioTags(state, 'meta', 'file'))

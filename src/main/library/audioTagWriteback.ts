@@ -70,10 +70,17 @@ export class AudioTagWriter {
   }
 
   private async execute(ids: number[]): Promise<void> {
-    for (const songId of ids) {
-      if (this.cancellationRequested) break
-      await audioFileOperations.run(() => this.writeSong(songId))
-    }
+    /* 并行做读取/哈希核对；真正的标签写入在 writeSong 内仍由 audioFileOperations 串行化。 */
+    let next = 0
+    const workerCount = Math.min(4, ids.length)
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (!this.cancellationRequested) {
+        const index = next++
+        if (index >= ids.length) return
+        await this.writeSong(ids[index])
+      }
+    })
+    await Promise.all(workers)
     this.update({ status: this.cancellationRequested ? 'cancelled' : 'completed', currentSong: null })
   }
 
@@ -105,14 +112,24 @@ export class AudioTagWriter {
       fileHash = await hashAudioFile(source)
       const after = await lstat(source)
       if (!isSameAudioFile(before, after)) throw new Error('检查期间音频文件发生变化，请重试')
-      const saved = db.prepare<[number], SavedState>('SELECT status, metadata_hash, file_hash, writer_version FROM audio_tag_write_state WHERE song_id = ?').get(songId)
-      if (canSkipAudioTags(saved, metadataHash, fileHash)) result = 'skipped'
-      else {
-        save('writing', fileHash, null)
-        const outputHash = await this.runWorker({ songId, source, sourceHash: fileHash, values, binary: this.binary })
+      await audioFileOperations.run(async () => {
+        let effectiveHash = fileHash!
+        const latest = await lstat(source)
+        if (!isSameAudioFile(after, latest)) {
+          /* 并行核对期间文件被替换：重新计算一次，随后仍由写入删除/替换锁保护。 */
+          effectiveHash = await hashAudioFile(source)
+          fileHash = effectiveHash
+        }
+        const saved = db.prepare<[number], SavedState>('SELECT status, metadata_hash, file_hash, writer_version FROM audio_tag_write_state WHERE song_id = ?').get(songId)
+        if (canSkipAudioTags(saved, metadataHash, effectiveHash)) {
+          result = 'skipped'
+          return
+        }
+        save('writing', effectiveHash, null)
+        const outputHash = await this.runWorker({ songId, source, sourceHash: effectiveHash, values, binary: this.binary })
         // 如在此处退出或 SQLite 提交失败，状态仍为 writing/failed，下次必然重试。
         save('succeeded', outputHash, null)
-      }
+      })
     } catch (error) {
       const message = (error as NodeJS.ErrnoException).code === 'ENOENT' ? '音频文件或标签写入工具不存在' : error instanceof Error ? error.message : String(error)
       save('failed', fileHash, message)
