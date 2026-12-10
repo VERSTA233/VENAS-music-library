@@ -3,7 +3,7 @@ import { CirclePlus, FileOutput, ImageOff, ImagePlus, Inbox, Loader2, RefreshCw,
 import type { AppendEntry, NeteaseImportResult } from '../../../shared/types'
 import IngestModal from '../components/IngestModal'
 import Cover from '../components/Cover'
-import type { PlayerTrack } from '../stores/playerStore'
+import { usePlayerStore, type PlayerTrack } from '../stores/playerStore'
 import { useListPlayback } from '../hooks/useListPlayback'
 import RandomPlayButton from '../components/RandomPlayButton'
 import LibraryContent from '../components/LibraryContent'
@@ -64,7 +64,10 @@ export default function AppendView({ active = true }: { active?: boolean }): Rea
     setScanError(null)
     try {
       const updated = await window.api.append.embedCover(entry.fileName)
-      if (updated) setEntries((current) => current.map((item) => item.fileName === updated.fileName ? updated : item))
+      if (updated) {
+        setEntries((current) => current.map((item) => item.fileName === updated.fileName ? updated : item))
+        usePlayerStore.getState().updateAppendEntry(updated.fileName, updated)
+      }
     } catch (reason) {
       setScanError(reason instanceof Error ? reason.message : String(reason))
     } finally {

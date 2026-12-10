@@ -10,7 +10,7 @@ interface PlaybackCoverProps {
 /* 播放器封面遵循文件优先、缓存兜底的顺序；Object URL 在曲目切换时立即释放。 */
 export default function PlaybackCover({ track, className, fadeIn = false }: PlaybackCoverProps): React.JSX.Element {
   const url = useCoverUrl(
-    JSON.stringify([track.key, track.songId, track.mediaUrl, track.contentVersion]),
+    JSON.stringify([track.key, track.songId, track.mediaUrl, track.contentVersion, track.appendEntry?.fileRevision, track.appendEntry?.hasPicture]),
     async () => track.songId != null
         ? (await window.api.songs.embeddedCover(track.songId)) ?? (await window.api.songs.cover(track.songId))
         : track.appendEntry

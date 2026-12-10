@@ -62,6 +62,8 @@ export interface PlayerState {
   requestSeek: (time: number) => void
   /* Append 曲目入库后，原地替换队列中的临时地址，保持当前播放位置与队列顺序。 */
   promoteAppendTrack: (appendFileName: string, musicTrack: PlayerTrack) => void
+  /* 封面写入后只更新对应 Append 队列条目的元数据，不触发音频重载。 */
+  updateAppendEntry: (appendFileName: string, entry: AppendEntry) => void
   removeAppendTrack: (appendFileName: string) => void
   removeSong: (songId: number) => void
   /* 歌曲改名或替换文件后更新队列中的正式地址；纯改名保留旧流，替换内容则加载新媒体并恢复进度。 */
@@ -283,6 +285,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         ? { trackKey: musicTrack.key, mediaUrl: currentTrack.mediaUrl }
         : state.transientPlaybackSource
     })
+  },
+  updateAppendEntry: (appendFileName, entry) => {
+    const state = get()
+    let changed = false
+    const queue = state.queue.map((track) => {
+      if (track.appendEntry?.fileName !== appendFileName) return track
+      changed = true
+      return { ...track, appendEntry: entry }
+    })
+    if (changed) set({ queue })
   },
   removeAppendTrack: (appendFileName) => {
     ++playbackCommand
