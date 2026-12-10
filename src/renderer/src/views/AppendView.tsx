@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CirclePlus, FileOutput, ImageOff, Inbox, RefreshCw, Trash2, TriangleAlert, X } from 'lucide-react'
+import { CirclePlus, FileOutput, ImageOff, ImagePlus, Inbox, Loader2, RefreshCw, Trash2, TriangleAlert, X } from 'lucide-react'
 import type { AppendEntry, NeteaseImportResult } from '../../../shared/types'
 import IngestModal from '../components/IngestModal'
 import Cover from '../components/Cover'
@@ -19,6 +19,8 @@ export default function AppendView({ active = true }: { active?: boolean }): Rea
   const [neteaseResult, setNeteaseResult] = useState<NeteaseImportResult | null>(null)
   const [neteaseError, setNeteaseError] = useState<string | null>(null)
   const [scanError, setScanError] = useState<string | null>(null)
+  const [embeddingCover, setEmbeddingCover] = useState<string | null>(null)
+  const coverEmbedExtensions = new Set(['mp3', 'flac', 'wav', 'm4a'])
   const { currentKey, hasTrack, playQueue, playRandomQueue } = useListPlayback()
   const { restoreSignal, clearRestoreSignal } = useNavStore()
 
@@ -55,6 +57,20 @@ export default function AppendView({ active = true }: { active?: boolean }): Rea
   useEffect(() => {
     refresh()
   }, [])
+
+  async function addCover(entry: AppendEntry): Promise<void> {
+    if (embeddingCover) return
+    setEmbeddingCover(entry.fileName)
+    setScanError(null)
+    try {
+      const updated = await window.api.append.embedCover(entry.fileName)
+      if (updated) setEntries((current) => current.map((item) => item.fileName === updated.fileName ? updated : item))
+    } catch (reason) {
+      setScanError(reason instanceof Error ? reason.message : String(reason))
+    } finally {
+      setEmbeddingCover(null)
+    }
+  }
 
   async function importNeteaseMusic(): Promise<void> {
     setImportingNetease(true)
@@ -118,12 +134,30 @@ export default function AppendView({ active = true }: { active?: boolean }): Rea
               data-current={currentKey === `append-${entry.fileName}`}
             >
               <span className="w-7 shrink-0 text-center text-sm font-mono leading-none tabular-nums text-neutral-500">{index + 1}</span>
-              <Cover
-                cacheKey={entry.fileName}
-                thumbnailKey={`append:${entry.fileName}:${entry.fileRevision ?? ''}`}
-                load={() => window.api.append.cover(entry.fileName)}
-                className="h-10 w-10 shrink-0 rounded-lg object-cover shadow-sm"
-              />
+              <div className="relative h-10 w-10 shrink-0">
+                <Cover
+                  cacheKey={entry.fileName}
+                  thumbnailKey={`append:${entry.fileName}:${entry.fileRevision ?? ''}`}
+                  load={() => window.api.append.cover(entry.fileName)}
+                  className="h-10 w-10 rounded-lg object-cover shadow-sm"
+                />
+                {!entry.hasPicture && coverEmbedExtensions.has(entry.fileName.split('.').pop()?.toLowerCase() ?? '') && (
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      void addCover(entry)
+                    }}
+                    onDoubleClick={(event) => event.stopPropagation()}
+                    disabled={embeddingCover != null}
+                    className="absolute inset-0 flex items-center justify-center rounded-lg text-neutral-400 transition hover:bg-black/40 hover:text-white focus-visible:bg-black/40 focus-visible:text-white disabled:opacity-60"
+                    title="添加内嵌封面"
+                    aria-label={`为 ${entry.title} 添加内嵌封面`}
+                  >
+                    {embeddingCover === entry.fileName ? <Loader2 size={16} className="animate-spin" /> : <ImagePlus size={16} />}
+                  </button>
+                )}
+              </div>
               <div className="flex-1 min-w-0">
                 <div className="truncate text-sm font-medium text-neutral-100">{entry.title}</div>
                 <div className="truncate text-xs text-neutral-500">{entry.artist || '未知艺术家'}</div>

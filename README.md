@@ -256,6 +256,7 @@ npx electron-builder --win nsis --x64 --publish never
 
 - 顶栏删除按钮会删除对应的 Append 音频。
 
+- 对于没有内嵌封面的音频，单击列表中的空白封面可以选择图片写入音频标签；写入后只重新读取该首，不刷新整个 Append。目前支持 MP3、FLAC、WAV、M4A。
 - 编辑界面中单击艺术家、专辑或已选 Tag 可跳转对应主页，从详情页返回时保留本次未提交的入库草稿。
 
 ### Music 与歌曲编辑

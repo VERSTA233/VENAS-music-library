@@ -30,6 +30,7 @@ import { createArtistSelectionResolver } from '../library/artistSelection'
 import { copyAndVerifySystemDirectory, inspectSystemDirectory } from '../library/systemMigration'
 import { recordMigratedAppendSource } from '../library/migratedAppendSources'
 import { importNeteaseMusic } from '../library/neteaseImport'
+import { embedAppendCover } from '../library/appendCover'
 import { PlaylistExporter } from '../library/playlistExport'
 import { AudioTagWriter } from '../library/audioTagWriteback'
 import { AudioIntegrityScanner, clearAudioIntegrityScanState } from '../library/audioIntegrity'
@@ -129,8 +130,9 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
         ? audioFileOperations.run(() => listener(event, ...args))
         : listener(event, ...args)))
   }
+  const tagWriterBinary = join(app.isPackaged ? process.resourcesPath : app.getAppPath() + '/resources', 'audio-tags', process.platform === 'win32' ? 'venas-tag-writer.exe' : 'venas-tag-writer')
   const tagWriter = new AudioTagWriter(paths, getDatabase, join(__dirname, 'audioTagWorker.js'),
-    join(app.isPackaged ? process.resourcesPath : app.getAppPath() + '/resources', 'audio-tags', process.platform === 'win32' ? 'venas-tag-writer.exe' : 'venas-tag-writer'),
+    tagWriterBinary,
     progress => broadcastToWindows('library:audioTagProgress', progress),
     operation => maintenance.run(operation))
   ipcMain.handle('library:getAudioTagProgress', () => tagWriter.progress)
@@ -158,6 +160,16 @@ export function registerIpcHandlers(paths: LibraryPaths, audioOutputRuntime: Aud
   /* ---- Append ---- */
   handle('append:scan', () => scanAppendFolder(paths))
   handle('append:cover', (_e, fileName: string) => getAppendCover(paths, fileName))
+  handle('append:embedCover', async (_e, fileName: string) => {
+    if (typeof fileName !== 'string') throw new Error('Append 文件名不合法')
+    const picked = await dialog.showOpenDialog({
+      title: '选择封面图片',
+      properties: ['openFile'],
+      filters: [{ name: '图片', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }]
+    })
+    if (picked.canceled || picked.filePaths.length === 0) return null
+    return audioFileOperations.run(() => embedAppendCover(paths, fileName, picked.filePaths[0], tagWriterBinary))
+  })
   handle('append:parseArtists', (_e, artistField: string | null, titleField: string | null) => {
     const fromArtist = parseArtists(artistField)
     /* 曲名字段只用来提取 feat. 艺术家，剩余文本不当作 Primary 艺术家（否则曲名本身会被误判为艺术家） */

@@ -66,6 +66,7 @@ const api = {
   append: {
     scan: (): Promise<AppendEntry[]> => ipcRenderer.invoke('append:scan'),
     cover: (fileName: string): Promise<Uint8Array | null> => ipcRenderer.invoke('append:cover', fileName),
+    embedCover: (fileName: string): Promise<AppendEntry | null> => ipcRenderer.invoke('append:embedCover', fileName),
     mediaUrl: (fileName: string): string => `venas-media://append/${encodeURIComponent(fileName)}`,
     parseArtists: (
       artistField: string | null,

@@ -1,4 +1,4 @@
-import { readdirSync, statSync, existsSync, readFileSync } from 'node:fs'
+import { readdirSync, statSync, existsSync, readFileSync, type Stats } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import type { IAudioMetadata } from 'music-metadata'
 import { parseAudioMetadata as parseFile } from './audioMetadata'
@@ -75,6 +75,79 @@ function extractReleaseDate(meta: IAudioMetadata): string | null {
   )
 }
 
+async function parseAppendEntry(paths: LibraryPaths, fileName: string, stat: Stats): Promise<AppendEntry> {
+  const full = join(paths.append, fileName)
+  const fileRevision = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
+  /* 歌词文件与解析音频元数据无关，两者失败互不影响，放在 try 外单独取 */
+  const { lyric, lyricFilePath } = findMatchingLyricFile(paths, fileName)
+  const cached = appendMetadataCache.get(full)
+  if (cached?.revision === fileRevision) {
+    appendMetadataCache.delete(full)
+    appendMetadataCache.set(full, cached)
+    return { ...cached.entry, lyric, lyricFilePath }
+  }
+  try {
+    /* OGG 的时长依赖末页采样位置，必须显式要求解析到文件末尾。 */
+    const meta = await parseFile(full, { duration: true })
+    const entry: AppendEntry = {
+      fileName,
+      fileRevision,
+      title: meta.common.title ?? fileName.replace(extname(fileName), ''),
+      /* 有些标签把多位艺术家存成 TPE1 的多个值（music-metadata 会解析进 common.artists 数组），
+         而 common.artist 只取第一个值，这里优先用 artists 数组拼接，避免漏掉后面的艺术家 */
+      artist: meta.common.artists?.length ? meta.common.artists.join(' / ') : meta.common.artist ?? null,
+      album: meta.common.album ?? null,
+      /* 专辑艺术家来自 albumartist 字段本身，与上面的主艺术家字段来源不同，不做互相推断 */
+      albumArtist: meta.common.albumartist ?? null,
+      /* music-metadata 原生返回厂牌数组，完整保留并去除空白项。 */
+      labels: [...new Set((meta.common.label ?? []).map((label) => label.trim()).filter(Boolean))],
+      lyric,
+      lyricFilePath,
+      releaseDate: extractReleaseDate(meta),
+      discNumber: meta.common.disk?.no ?? null,
+      totalDiscs: meta.common.disk?.of ?? null,
+      trackNumber: meta.common.track?.no ?? null,
+      duration: meta.format.duration ? Math.round(meta.format.duration) : null,
+      hasPicture: (meta.common.picture?.length ?? 0) > 0
+    }
+    cacheAppendMetadata(full, fileRevision, entry)
+    return entry
+  } catch {
+    // 解析失败（文件损坏/格式不支持）：仍展示条目，字段留空，供用户手动处理
+    const entry: AppendEntry = {
+      fileName,
+      fileRevision,
+      title: fileName.replace(extname(fileName), ''),
+      artist: null,
+      album: null,
+      albumArtist: null,
+      labels: [],
+      lyric,
+      lyricFilePath,
+      releaseDate: null,
+      discNumber: null,
+      totalDiscs: null,
+      trackNumber: null,
+      duration: null,
+      hasPicture: false
+    }
+    cacheAppendMetadata(full, fileRevision, entry)
+    return entry
+  }
+}
+
+/* 只重新读取一个 Append 文件，供封面写入后局部刷新。 */
+export async function inspectAppendFile(paths: LibraryPaths, fileName: string): Promise<AppendEntry> {
+  if (!fileName || basename(fileName) !== fileName || /[/\\]/.test(fileName)) throw new Error('Append 文件名不合法')
+  const full = join(paths.append, fileName)
+  if (!existsSync(full)) throw new Error('Append 文件不存在')
+  const stat = statSync(full)
+  if (!stat.isFile() || !AUDIO_EXTENSIONS.has(extname(fileName).toLowerCase())) throw new Error('不是支持的音频文件')
+  /* 强制重新解析，避免封面写入后仍命中旧缓存。 */
+  appendMetadataCache.delete(full)
+  return parseAppendEntry(paths, fileName, stat)
+}
+
 /*
  * 扫描 Append/ 根目录下的音频文件，解析出 mp3tag 展示信息。
  * 按加入 Append 的时间升序排列（越新越靠后）：移动/复制进目录会刷新 ctime，与 Finder 的"添加日期"一致；
@@ -92,65 +165,7 @@ export async function scanAppendFolder(paths: LibraryPaths): Promise<AppendEntry
   }
 
   const results: AppendEntry[] = []
-  for (const { name: fileName, stat } of entries) {
-    const full = join(paths.append, fileName)
-    const fileRevision = `${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
-    /* 歌词文件与解析音频元数据无关，两者失败互不影响，放在 try 外单独取 */
-    const { lyric, lyricFilePath } = findMatchingLyricFile(paths, fileName)
-    const cached = appendMetadataCache.get(full)
-    if (cached?.revision === fileRevision) {
-      appendMetadataCache.delete(full)
-      appendMetadataCache.set(full, cached)
-      results.push({ ...cached.entry, lyric, lyricFilePath })
-      continue
-    }
-    try {
-      /* OGG 的时长依赖末页采样位置，必须显式要求解析到文件末尾。 */
-      const meta = await parseFile(full, { duration: true })
-      results.push({
-        fileName,
-        fileRevision,
-        title: meta.common.title ?? fileName.replace(extname(fileName), ''),
-        /* 有些标签把多位艺术家存成 TPE1 的多个值（music-metadata 会解析进 common.artists 数组），
-           而 common.artist 只取第一个值，这里优先用 artists 数组拼接，避免漏掉后面的艺术家 */
-        artist: meta.common.artists?.length ? meta.common.artists.join(' / ') : meta.common.artist ?? null,
-        album: meta.common.album ?? null,
-        /* 专辑艺术家来自 albumartist 字段本身，与上面的主艺术家字段来源不同，不做互相推断 */
-        albumArtist: meta.common.albumartist ?? null,
-        /* music-metadata 原生返回厂牌数组，完整保留并去除空白项。 */
-        labels: [...new Set((meta.common.label ?? []).map((label) => label.trim()).filter(Boolean))],
-        lyric,
-        lyricFilePath,
-        releaseDate: extractReleaseDate(meta),
-        discNumber: meta.common.disk?.no ?? null,
-        totalDiscs: meta.common.disk?.of ?? null,
-        trackNumber: meta.common.track?.no ?? null,
-        duration: meta.format.duration ? Math.round(meta.format.duration) : null,
-        hasPicture: (meta.common.picture?.length ?? 0) > 0
-      })
-      cacheAppendMetadata(full, fileRevision, results[results.length - 1])
-    } catch {
-      // 解析失败（文件损坏/格式不支持）：仍展示条目，字段留空，供用户手动处理
-      results.push({
-        fileName,
-        fileRevision,
-        title: fileName.replace(extname(fileName), ''),
-        artist: null,
-        album: null,
-        albumArtist: null,
-        labels: [],
-        lyric,
-        lyricFilePath,
-        releaseDate: null,
-        discNumber: null,
-        totalDiscs: null,
-        trackNumber: null,
-        duration: null,
-        hasPicture: false
-      })
-      cacheAppendMetadata(full, fileRevision, results[results.length - 1])
-    }
-  }
+  for (const { name, stat } of entries) results.push(await parseAppendEntry(paths, name, stat))
   return results
 }
 

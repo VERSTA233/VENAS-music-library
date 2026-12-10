@@ -6,12 +6,14 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <taglib/attachedpictureframe.h>
 #include <taglib/commentsframe.h>
 #include <taglib/id3v1tag.h>
 #include <taglib/id3v2tag.h>
 #include <taglib/infotag.h>
 #include <taglib/mpegfile.h>
 #include <taglib/mpegproperties.h>
+#include <taglib/mp4coverart.h>
 #include <taglib/mp4file.h>
 #include <taglib/mp4tag.h>
 #include <taglib/mp4item.h>
@@ -160,9 +162,72 @@ static TagLib::ByteVector updateVorbisPacket(const TagLib::ByteVector &packet, c
   return result;
 }
 
+static std::vector<char> readBinaryFile(const std::string &path) {
+  std::ifstream input(std::filesystem::u8path(path), std::ios::binary);
+  if (!input) throw std::runtime_error("Cannot open cover image");
+  input.seekg(0, std::ios::end);
+  const auto size = input.tellg();
+  if (size <= 0 || size > 32 * 1024 * 1024) throw std::runtime_error("Invalid cover image size");
+  input.seekg(0, std::ios::beg);
+  std::vector<char> data(static_cast<size_t>(size));
+  if (!input.read(data.data(), size)) throw std::runtime_error("Cannot read cover image");
+  return data;
+}
+
+static void applyId3Cover(TagLib::ID3v2::Tag *tag, const std::vector<char> &image) {
+  tag->removeFrames("APIC");
+  auto *frame = new TagLib::ID3v2::AttachedPictureFrame;
+  frame->setMimeType(TagLib::String("image/jpeg"));
+  frame->setType(TagLib::ID3v2::AttachedPictureFrame::FrontCover);
+  frame->setDescription(TagLib::String("Cover", TagLib::String::UTF8));
+  frame->setPicture(TagLib::ByteVector(image.data(), static_cast<unsigned int>(image.size())));
+  tag->addFrame(frame);
+}
+
+static int runCoverWriter(int argc, char **argv) {
+  if (argc != 5) throw std::runtime_error("Usage: writer <mp3|wav|m4a> <staged-copy> --cover <cover.jpg>");
+  const std::string format(argv[1]);
+  const auto image = readBinaryFile(argv[4]);
+#ifdef _WIN32
+  const auto widePath = std::filesystem::u8path(argv[2]).wstring();
+  const TagLib::FileName filePath(widePath.c_str());
+#else
+  const TagLib::FileName filePath(argv[2]);
+#endif
+
+  if (format == "mp3") {
+    TagLib::MPEG::File file(filePath, true);
+    if (!file.isValid() || !file.audioProperties() || file.audioProperties()->sampleRate() <= 0) throw std::runtime_error("Invalid MP3 file");
+    applyId3Cover(file.ID3v2Tag(true), image);
+    if (!file.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripNone, TagLib::ID3v2::v4, TagLib::File::DoNotDuplicate)) {
+      throw std::runtime_error("MP3 save failed");
+    }
+  } else if (format == "wav") {
+    TagLib::RIFF::WAV::File file(filePath, true);
+    if (!file.isValid() || !file.audioProperties() || file.audioProperties()->sampleRate() <= 0) throw std::runtime_error("Invalid WAV file");
+    applyId3Cover(file.ID3v2Tag(), image);
+    if (!file.save(TagLib::RIFF::WAV::File::ID3v2, TagLib::File::StripNone, TagLib::ID3v2::v4)) {
+      throw std::runtime_error("WAV save failed");
+    }
+  } else if (format == "m4a") {
+    TagLib::MP4::File file(filePath, true);
+    if (!file.isValid() || !file.audioProperties() || file.audioProperties()->sampleRate() <= 0) throw std::runtime_error("Invalid M4A file");
+    TagLib::MP4::CoverArtList covers;
+    covers.append(TagLib::MP4::CoverArt(TagLib::MP4::CoverArt::JPEG,
+      TagLib::ByteVector(image.data(), static_cast<unsigned int>(image.size()))));
+    file.tag()->setItem("covr", TagLib::MP4::Item(covers));
+    if (!file.save()) throw std::runtime_error("M4A save failed");
+  } else {
+    throw std::runtime_error("Unsupported cover format");
+  }
+  std::cout << "{\"cover\":true}\n";
+  return 0;
+}
+
 static int runWriter(int argc, char **argv) {
   try {
     if (argc == 2 && std::string(argv[1]) == "--version") { std::cout << "venas-tag-writer-1\n"; return 0; }
+    if (argc >= 4 && std::string(argv[3]) == "--cover") return runCoverWriter(argc, argv);
     if (argc < 3) throw std::runtime_error("Usage: writer <mp3|wav|ogg|m4a> <staged-copy> [FIELD VALUE]...");
     Values values;
     if (argc == 5 && std::string(argv[3]) == "--values-file") {

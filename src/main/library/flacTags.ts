@@ -136,6 +136,45 @@ interface FlacTagWriteResult {
   tags: Record<string, string[]>
 }
 
+export interface FlacCoverPicture {
+  data: Buffer
+  mime: string
+  width: number
+  height: number
+  depth?: number
+  colors?: number
+  description?: string
+}
+
+function encodePictureBlock(picture: FlacCoverPicture): Buffer {
+  const mime = Buffer.from(picture.mime, 'ascii')
+  const description = Buffer.from(picture.description ?? 'Cover', 'utf8')
+  const header = Buffer.alloc(4 + 4 + mime.length + 4 + description.length + 16 + 4)
+  let position = 0
+  header.writeUInt32BE(3, position); position += 4 // Front cover
+  header.writeUInt32BE(mime.length, position); position += 4
+  mime.copy(header, position); position += mime.length
+  header.writeUInt32BE(description.length, position); position += 4
+  description.copy(header, position); position += description.length
+  header.writeUInt32BE(picture.width, position); position += 4
+  header.writeUInt32BE(picture.height, position); position += 4
+  header.writeUInt32BE(picture.depth ?? 24, position); position += 4
+  header.writeUInt32BE(picture.colors ?? 0, position); position += 4
+  header.writeUInt32BE(picture.data.length, position); position += 4
+  return Buffer.concat([header, picture.data])
+}
+
+function preservedHashExceptPictures(blocks: MetadataBlock[]): string {
+  const hash = createHash('sha256')
+  for (const block of blocks.filter((block) => block.type !== 4 && block.type !== 6)) {
+    const header = Buffer.alloc(4)
+    header[0] = block.type
+    header.writeUIntBE(block.data.length, 1, 3)
+    hash.update(header).update(block.data)
+  }
+  return hash.digest('hex')
+}
+
 function preservedHash(blocks: MetadataBlock[]): string {
   const hash = createHash('sha256')
   for (const block of blocks.filter((block) => block.type !== 4)) {
@@ -145,6 +184,58 @@ function preservedHash(blocks: MetadataBlock[]): string {
     hash.update(header).update(block.data)
   }
   return hash.digest('hex')
+}
+
+/* 仅写入新的临时文件；替换封面块，保留音频、注释和其他元数据，校验成功后由调用方决定替换。 */
+export async function writeFlacCoverCopy(source: string, destination: string, picture: FlacCoverPicture): Promise<{ audioSha256: string }> {
+  const input = await open(source, 'r')
+  let output: FileHandle | null = null
+  let created = false
+  try {
+    const metadata = await readMetadata(input)
+    const encoded = encodePictureBlock(picture)
+    if (encoded.length > MAX_BLOCK_LENGTH) throw new Error('封面图片过大，无法写入 FLAC')
+    const blocks = metadata.blocks.filter((block) => block.type !== 6)
+    const updatedBlocks: MetadataBlock[] = [blocks[0], { type: 6, data: encoded }, ...blocks.slice(1)]
+    output = await open(destination, 'wx', 0o600)
+    created = true
+    await writeAll(output, Buffer.from('fLaC'))
+    for (const [index, block] of updatedBlocks.entries()) {
+      const header = Buffer.alloc(4)
+      header[0] = block.type | (index === updatedBlocks.length - 1 ? 0x80 : 0)
+      header.writeUIntBE(block.data.length, 1, 3)
+      await writeAll(output, header)
+      await writeAll(output, block.data)
+    }
+    const originalAudioHash = await audioHash(input, metadata, output)
+    await output.sync()
+    await output.close()
+    output = null
+
+    const verified = await open(destination, 'r')
+    try {
+      const actual = await readMetadata(verified)
+      if (preservedHashExceptPictures(metadata.blocks) !== preservedHashExceptPictures(actual.blocks)) {
+        throw new Error('FLAC 其他元数据校验失败')
+      }
+      const originalComments = metadata.blocks.find((block) => block.type === 4)
+      const actualComments = actual.blocks.find((block) => block.type === 4)
+      if (originalComments?.data.toString('hex') !== actualComments?.data.toString('hex')) throw new Error('FLAC 注释校验失败')
+      const actualPicture = actual.blocks.find((block) => block.type === 6)
+      if (!actualPicture || !actualPicture.data.equals(encoded)) throw new Error('FLAC 封面校验失败')
+      const actualAudioHash = await audioHash(verified, actual)
+      if (originalAudioHash !== actualAudioHash) throw new Error('FLAC 音频数据校验失败')
+      return { audioSha256: actualAudioHash }
+    } finally {
+      await verified.close()
+    }
+  } catch (error) {
+    if (output) { await output.close(); output = null }
+    if (created) await unlink(destination).catch(() => undefined)
+    throw error
+  } finally {
+    await input.close()
+  }
 }
 
 /* 仅写入新的临时文件；逐字节保留音频、封面及其他元数据块，校验成功后由调用方决定替换。 */

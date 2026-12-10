@@ -86,6 +86,7 @@ flowchart LR
 
 | 文件                         | 职责                              |
 | -------------------------- | ------------------------------- |
+| `appendCover.ts`           | 为没有内嵌封面的 Append 音频写入图片并校验、原子替换。       |
 | `artistMaintenance.ts`     | 删除或合并艺术家及相关图片。                  |
 | `artistParser.ts`          | 从音频元数据解析艺术家和 feat. 信息。          |
 | `artistSelection.ts`       | 入库/编辑时解析已有或新建的艺术家选择。            |
