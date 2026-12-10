@@ -352,7 +352,7 @@ node scripts/test-ui.mjs tests/fullPlayerVisualizationUi.tsx --app-styles
 - 本地 `feat/windows-support` 已基于当前 `main` 内容重建，旧的 `8f38975` Windows 提交不再作为分支内容使用；本次提交后强制更新远程同名分支。
 - 已补 Windows NCM 工具路径：Windows 读取 `.system/tools/ncmdump.exe`，macOS 仍为 `ncmdump`；NCM 解码进程使用 `windowsHide`，失败提示包含实际工具路径。
 - 新 `src/main/databaseTerminal.ts`：Windows 优先 `.system/tools/sqlite3.exe`，其次从 PATH 查找；通过环境变量和 PowerShell `Start-Process` 打开独立终端，避免把路径拼进命令源码。macOS 仍使用 Terminal/osascript。
-- Windows 窗口使用系统标题栏，并在 `win32` 下设置 `nativeTheme.themeSource = 'dark'`；macOS 保留 `hiddenInset` 与 Now Playing。
+- Windows 使用隐藏标题栏 + 透明 `titleBarOverlay`，原生最小化/最大化/关闭按钮直接叠在应用顶栏上；顶栏为按钮预留 32px，并在 `win32` 下设置 `nativeTheme.themeSource = 'dark'`。macOS 保留 `hiddenInset` 与 Now Playing。
 - 网易云导入同时处理选定目录及其 `VipSongsDownload` 子目录的根层文件；两处根层的 `.txt` 说明文件会在导入前自动删除，结果弹窗显示清理数量。
 - 当前 Windows `ncmdump.exe` 不支持 `--output`，只接受输入文件并在源文件旁输出。导入会先把 NCM 复制到 `.system/tools/.venas-ncmdump-*` 临时目录（有本地封面时写入补丁副本），直接执行 `ncmdump <副本>`，再移动解码结果，避免污染网易云下载目录。临时目录不能以 `.ncmdump-` 开头，否则该工具会误认成批处理目录并改写到不存在的 `.flacdump-*`。
 - 系统目录切换不再拒绝已有 `.system`：数据库健康时直接接管，保留旧系统目录作为备份；只有目标没有 `.system` 时才复制当前系统数据创建新目录。

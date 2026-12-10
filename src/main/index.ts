@@ -25,13 +25,17 @@ let nowPlaying: ReturnType<typeof startNowPlaying> | null = null
 registerMediaScheme()
 
 function createWindow(): void {
+  const isWindows = process.platform === 'win32'
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
     show: false,
     autoHideMenuBar: true,
-    /* macOS 让 Web 内容延伸到交通灯区域；Windows 保留系统标题栏，窗口按钮和贴靠由系统处理。 */
-    titleBarStyle: process.platform === 'win32' ? 'default' : 'hiddenInset',
+    /* macOS 让 Web 内容延伸到交通灯区域；Windows 隐藏标题栏，用透明覆盖层保留系统窗口按钮。 */
+    titleBarStyle: isWindows ? 'hidden' : 'hiddenInset',
+    ...(isWindows
+      ? { titleBarOverlay: { color: 'rgba(0, 0, 0, 0)', symbolColor: colors.foreground, height: 32 } }
+      : {}),
     backgroundColor: colors.app,
     webPreferences: {
       /* package.json 为 "type": "module"，electron-vite 会把 preload 输出为 .mjs，扩展名必须对上 */

@@ -58,7 +58,7 @@ flowchart LR
 
 | 文件                               | 职责                                                                  |
 | -------------------------------- | ------------------------------------------------------------------- |
-| `index.ts`                       | 配置音频输出、创建窗口（Windows 使用系统标题栏与深色原生主题）、初始化音乐库、启动备份/修复并注册 IPC 与媒体协议。 |
+| `index.ts`                       | 配置音频输出、创建窗口（Windows 隐藏标题栏并用透明 Window Controls Overlay 融合系统按钮）、初始化音乐库、启动备份/修复并注册 IPC 与媒体协议。 |
 | `mediaProtocol.ts`               | 注册 `venas-media`，校验文件名、提供音频 MIME 与 HTTP Range/seek 响应。              |
 | `windowBroadcast.ts`             | 向所有存活窗口广播主进程状态事件。                                                   |
 | `audioOutput.ts`                 | 仅 macOS：配置 Chromium 音频输出后端及其运行状态。                                     |

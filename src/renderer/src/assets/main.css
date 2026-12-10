@@ -213,6 +213,13 @@ button {
   -webkit-app-region: drag;
 }
 
+/* Windows 的原生最小化/最大化/关闭按钮叠加在顶栏最上方 32px；控件内容下移，避免被覆盖。 */
+html[data-platform='windows'] .library-toolbar {
+  height: calc(4.5rem + 2rem);
+  min-height: calc(4.5rem + 2rem);
+  padding-top: 2rem;
+}
+
 .library-toolbar h1 { letter-spacing: -0.02em; }
 
 /* 搜索和排序使用相同的边界、底色、高度与悬浮反馈。 */

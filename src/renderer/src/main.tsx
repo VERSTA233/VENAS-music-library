@@ -9,6 +9,9 @@ for (const [name, value] of Object.entries(colors)) {
   document.documentElement.style.setProperty(`--palette-${name}`, value)
 }
 
+// Windows 使用 titleBarOverlay：顶栏需要为原生窗口按钮预留 32px。
+document.documentElement.dataset.platform = navigator.userAgent.includes('Windows') ? 'windows' : 'macos'
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
