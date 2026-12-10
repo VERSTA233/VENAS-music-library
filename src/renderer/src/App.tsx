@@ -202,7 +202,7 @@ export default function App(): React.JSX.Element {
       <AudioEngine />
       <div inert={maintenance != null} className="flex h-screen flex-col overflow-hidden bg-app">
         <div className="flex flex-1 min-h-0">
-          <aside className="relative flex w-60 shrink-0 flex-col border-r border-white/[0.08] bg-sidebar/88 px-3 pb-5 pt-[3.75rem] backdrop-blur-2xl">
+          <aside className="app-sidebar relative flex w-60 shrink-0 flex-col border-r border-white/[0.08] bg-sidebar/88 px-3 pb-5 pt-[3.75rem] backdrop-blur-2xl">
             <div className="window-drag-region absolute inset-x-0 top-0 h-12" aria-hidden="true" />
             <div className="mb-7 flex items-center gap-2.5 px-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-black shadow-sm"><Music2 size={17} strokeWidth={2.2} /></div>
