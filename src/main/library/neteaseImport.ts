@@ -157,7 +157,8 @@ export async function importNeteaseMusic(paths: LibraryPaths, sourceDirectory: s
     const keptAudioStems = new Set<string>()
 
     for (const source of sourceFiles.filter((file) => extname(file.name).toLowerCase() === '.ncm')) {
-      const temporaryDirectory = mkdtempSync(join(paths.tools, '.ncmdump-'))
+      /* 不要用 .ncmdump- 前缀：该工具会把它误认成批处理目录并改写到 .flacdump-*。 */
+      const temporaryDirectory = mkdtempSync(join(paths.tools, '.venas-ncmdump-'))
       try {
         const staged = stageNcmSource(source, directory, temporaryDirectory)
         await execFileAsync(paths.ncmdump, [staged], { windowsHide: true })
