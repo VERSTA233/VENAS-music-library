@@ -228,8 +228,9 @@ SQLite 开启 WAL 和外键。`db/index.ts` 会移除与复合主键首列重复
 - Tools 一键写入原音频；任务在主进程运行，实时进度跨页面保留，停止请求会等当前歌曲完成。
 - 支持 FLAC、MP3、WAV、Vorbis OGG、M4A；扫描可识别 AAC/APE 不代表写入器支持。OGG 不含 Opus、链式、多逻辑流等情况。
 - 在数据库快照对应的导出值中计算 metadata_hash；file_hash 是完整文件 SHA-256。只听歌通常不改变文件内容哈希；改标签、封面、音频或换文件会改变。
-- `audio_tag_write_state(song_id, status, metadata_hash, file_hash, writer_version, error_info)`；没有 file_revision、started_at、succeeded_at。status 为 pending/writing/succeeded/failed。
-- 仅 status=succeeded 且导出元数据哈希、当前文件哈希、写入规则版本都匹配时跳过；当前 AUDIO_TAG_WRITER_VERSION 为 `1-tdrc-grp1`。中断/不确定成功必须重试。
+- `audio_tag_write_state(song_id, status, metadata_hash, file_hash, writer_version, error_info, file_size, file_mtime_ms, file_ctime_ms)`；没有 file_revision、started_at、succeeded_at。status 为 pending/writing/succeeded/failed。
+- 标签写入任务并行核对（4 路），实际写入仍串行；文件指纹 size/mtime/ctime 命中时跳过完整读取。旧库启动时通过 `ALTER TABLE` 无损补上指纹列。
+- 仅 status=succeeded 且导出元数据哈希、写入规则版本匹配时，再比较文件 size/mtime/ctime 指纹；指纹相同直接跳过，不读取文件内容。指纹缺失或变化时回退完整 SHA-256；旧记录首次哈希确认后会补写指纹。当前 AUDIO_TAG_WRITER_VERSION 为 `1-tdrc-grp1`。中断/不确定成功必须重试。
 - 哈希不是数据库整行：不影响导出字段的变更不一定触发；Tag 变化若影响 Genre/Mood/Work/Theme 导出值会触发。更改写入语义应考虑提升 writer_version。
 - 一般字段数据库空则保留文件旧值。因此删掉所有 Mood 后，重新处理也不等于清空旧 MOOD；这是当前空值规则，不应误报为哈希失效。
 - 两个清空例外：数据库无专辑，清空文件 ALBUM 与 ALBUMARTIST；有专辑但无专辑艺术家，也清空 ALBUMARTIST。日期按原精度写，不造月日。

@@ -112,6 +112,12 @@ async function run(): Promise<void> {
   const state = { status: 'succeeded', metadata_hash: 'meta', file_hash: 'file', writer_version: AUDIO_TAG_WRITER_VERSION }
   for (const status of ['pending', 'writing', 'failed']) assert(!canSkipAudioTags({ ...state, status }, 'meta', 'file'))
   assert(canSkipAudioTags(state, 'meta', 'file'))
+  const fingerprint = { size: 10, mtimeMs: 20, ctimeMs: 30 }
+  const fingerprinted = { ...state, file_size: 10, file_mtime_ms: 20, file_ctime_ms: 30 }
+  assert(canSkipAudioTags(fingerprinted, 'meta', null, fingerprint))
+  assert(!canSkipAudioTags({ ...fingerprinted, file_size: 11 }, 'meta', null, fingerprint))
+  assert(canSkipAudioTags({ ...fingerprinted, file_size: 11 }, 'meta', 'file'))
+  assert(!canSkipAudioTags({ ...fingerprinted, status: 'failed' }, 'meta', null, fingerprint))
   console.log('PASS: duplicate start is idempotent, cancellation stops at a safe boundary; uncertain states never skip')
 
   // SQLite 无法记录成功：文件可完整提交，但不得虚报为已记录成功，下次仍重试。

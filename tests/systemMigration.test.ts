@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
+import { closeDatabase, openDatabase } from '../src/main/db'
 import { inspectSystemDirectory } from '../src/main/library/systemMigration'
 
 function tempRoot(): string {
@@ -48,6 +49,32 @@ test('rejects an existing .system without a database file', () => {
     assert.equal(result.valid, false)
     assert.match(result.error ?? '', /music\.db/)
   } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('adds file fingerprint columns to a legacy tag write state table', () => {
+  const root = tempRoot()
+  try {
+    const file = join(root, 'legacy.db')
+    const database = new Database(file)
+    database.exec(`CREATE TABLE audio_tag_write_state (
+      song_id INTEGER PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'pending',
+      metadata_hash TEXT,
+      file_hash TEXT,
+      writer_version TEXT,
+      error_info TEXT
+    )`)
+    database.close()
+    const opened = openDatabase(file)
+    const columns = (opened.pragma('table_info(audio_tag_write_state)') as { name: string }[]).map((column) => column.name)
+    assert.ok(columns.includes('file_size'))
+    assert.ok(columns.includes('file_mtime_ms'))
+    assert.ok(columns.includes('file_ctime_ms'))
+    closeDatabase()
+  } finally {
+    closeDatabase()
     rmSync(root, { recursive: true, force: true })
   }
 })

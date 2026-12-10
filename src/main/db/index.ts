@@ -73,6 +73,19 @@ function dropRedundantIndexes(database: Database.Database): void {
   `)
 }
 
+/* 旧库的标签写入状态没有文件指纹列；补列后已有 succeeded 记录首次仍会走完整哈希。 */
+function migrateAudioTagWriteState(database: Database.Database): void {
+  const columns = new Set((database.pragma('table_info(audio_tag_write_state)') as { name: string }[]).map((column) => column.name))
+  const additions = [
+    ['file_size', 'INTEGER'],
+    ['file_mtime_ms', 'REAL'],
+    ['file_ctime_ms', 'REAL']
+  ] as const
+  for (const [name, type] of additions) {
+    if (!columns.has(name)) database.exec(`ALTER TABLE audio_tag_write_state ADD COLUMN ${name} ${type}`)
+  }
+}
+
 /* 打开（或创建）位于给定路径的 SQLite 数据库，开启 WAL 与外键约束，并确保表结构存在 */
 export function openDatabase(dbPath: string): Database.Database {
   const database = new Database(dbPath)
@@ -82,6 +95,7 @@ export function openDatabase(dbPath: string): Database.Database {
     database.exec(SCHEMA_SQL)
     dropRedundantIndexes(database)
     migrateLegacyAlbumLabels(database)
+    migrateAudioTagWriteState(database)
     /* 清理历史数据库中艺术家名称的前后空格；artist_id 不变，关联关系不受影响。 */
     database.exec('UPDATE artists SET name = trim(name) WHERE name <> trim(name)')
     db = database

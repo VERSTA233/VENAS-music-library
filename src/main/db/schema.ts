@@ -125,9 +125,9 @@ CREATE TABLE IF NOT EXISTS song_info (
     FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
 );
 
-/* 每首歌只保存最新写入状态；只有 succeeded 且两种哈希及规则版本一致才可跳过。
- * 哈希与版本描述当前尝试的快照，只有 status=succeeded 才表示已验证成功；文件哈希为 SHA-256。
- * status: pending / writing / succeeded / failed；中断遗留的 writing 必须重试。
+/* 每首歌只保存最新写入状态；只有 succeeded 且元数据哈希、文件指纹/哈希及规则版本一致才可跳过。
+ * 文件指纹由 size + mtime + ctime 组成，用于避免每次任务完整读取大文件；指纹不匹配时再回退 SHA-256。
+ * 文件哈希为 SHA-256；status: pending / writing / succeeded / failed；中断遗留的 writing 必须重试。
  */
 CREATE TABLE IF NOT EXISTS audio_tag_write_state (
     song_id INTEGER PRIMARY KEY,
@@ -136,6 +136,9 @@ CREATE TABLE IF NOT EXISTS audio_tag_write_state (
     file_hash TEXT,
     writer_version TEXT,
     error_info TEXT,
+    file_size INTEGER,
+    file_mtime_ms REAL,
+    file_ctime_ms REAL,
     FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
 );
 

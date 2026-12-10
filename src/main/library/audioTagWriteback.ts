@@ -19,12 +19,35 @@ function audioMetadataHash(values: Record<string, string>): string {
   return createHash('sha256').update(JSON.stringify(Object.entries(values).sort(([a], [b]) => a.localeCompare(b)))).digest('hex')
 }
 
-interface SavedState {
-  status: string; metadata_hash: string | null; file_hash: string | null; writer_version: string | null
+export interface AudioFileFingerprint {
+  size: number
+  mtimeMs: number
+  ctimeMs: number
 }
 
-export function canSkipAudioTags(saved: SavedState | undefined, metadataHash: string, fileHash: string): boolean {
-  return saved?.status === 'succeeded' && saved.metadata_hash === metadataHash && saved.file_hash === fileHash && saved.writer_version === AUDIO_TAG_WRITER_VERSION
+interface SavedState {
+  status: string
+  metadata_hash: string | null
+  file_hash: string | null
+  writer_version: string | null
+  file_size: number | null
+  file_mtime_ms: number | null
+  file_ctime_ms: number | null
+}
+
+/*
+ * 先比元数据和版本；指纹命中时无需读取文件内容。
+ * 指纹缺失或变化时，回退到完整文件 SHA-256。
+ */
+export function canSkipAudioTags(
+  saved: SavedState | undefined,
+  metadataHash: string,
+  fileHash: string | null,
+  fingerprint?: AudioFileFingerprint
+): boolean {
+  if (saved?.status !== 'succeeded' || saved.metadata_hash !== metadataHash || saved.writer_version !== AUDIO_TAG_WRITER_VERSION) return false
+  if (fingerprint && saved.file_size === fingerprint.size && saved.file_mtime_ms === fingerprint.mtimeMs && saved.file_ctime_ms === fingerprint.ctimeMs) return true
+  return fileHash != null && saved.file_hash === fileHash
 }
 
 export class AudioTagWriter {
@@ -93,13 +116,18 @@ export class AudioTagWriter {
     const currentSong = { songId, title: song.title, fileName: song.file_name }
     this.update({ currentSong, phase: 'checking' })
     const values = buildFlacTagValues(song), metadataHash = audioMetadataHash(values)
-    let fileHash: string | null = null
-    const save = (status: string, hash: string | null, error: string | null): void => {
-      db.prepare(`INSERT INTO audio_tag_write_state (song_id, status, metadata_hash, file_hash, writer_version, error_info)
-        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(song_id) DO UPDATE SET status=excluded.status,
-        metadata_hash=excluded.metadata_hash, file_hash=excluded.file_hash, writer_version=excluded.writer_version, error_info=excluded.error_info`)
-        .run(songId, status, metadataHash, hash, AUDIO_TAG_WRITER_VERSION, error)
+    const readSaved = (): SavedState | undefined => db.prepare<[number], SavedState>(
+      'SELECT status, metadata_hash, file_hash, writer_version, file_size, file_mtime_ms, file_ctime_ms FROM audio_tag_write_state WHERE song_id = ?'
+    ).get(songId)
+    const save = (status: string, hash: string | null, error: string | null, fingerprint?: AudioFileFingerprint): void => {
+      db.prepare(`INSERT INTO audio_tag_write_state (song_id, status, metadata_hash, file_hash, writer_version, error_info, file_size, file_mtime_ms, file_ctime_ms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(song_id) DO UPDATE SET status=excluded.status,
+        metadata_hash=excluded.metadata_hash, file_hash=excluded.file_hash, writer_version=excluded.writer_version, error_info=excluded.error_info,
+        file_size=excluded.file_size, file_mtime_ms=excluded.file_mtime_ms, file_ctime_ms=excluded.file_ctime_ms`)
+        .run(songId, status, metadataHash, hash, AUDIO_TAG_WRITER_VERSION, error,
+          fingerprint?.size ?? null, fingerprint?.mtimeMs ?? null, fingerprint?.ctimeMs ?? null)
     }
+    let fileHash: string | null = null
     let result: 'written' | 'skipped' = 'written'
     try {
       if (basename(song.file_name) !== song.file_name || /[/\\]/.test(song.file_name)) throw new Error('音频文件名不合法')
@@ -109,27 +137,50 @@ export class AudioTagWriter {
       // 文件名已限制为单个 basename，不能对 realpath 的 Unicode 形式做字符串等值判断：
       // macOS 上同一个日文文件名可能以 NFC / NFD 两种等价形式返回。
       if (!before.isFile() || before.isSymbolicLink()) throw new Error('拒绝修改链接或非普通音频文件')
-      fileHash = await hashAudioFile(source)
-      const after = await lstat(source)
-      if (!isSameAudioFile(before, after)) throw new Error('检查期间音频文件发生变化，请重试')
-      await audioFileOperations.run(async () => {
-        let effectiveHash = fileHash!
-        const latest = await lstat(source)
-        if (!isSameAudioFile(after, latest)) {
-          /* 并行核对期间文件被替换：重新计算一次，随后仍由写入删除/替换锁保护。 */
-          effectiveHash = await hashAudioFile(source)
-          fileHash = effectiveHash
-        }
-        const saved = db.prepare<[number], SavedState>('SELECT status, metadata_hash, file_hash, writer_version FROM audio_tag_write_state WHERE song_id = ?').get(songId)
-        if (canSkipAudioTags(saved, metadataHash, effectiveHash)) {
-          result = 'skipped'
-          return
-        }
-        save('writing', effectiveHash, null)
-        const outputHash = await this.runWorker({ songId, source, sourceHash: effectiveHash, values, binary: this.binary })
-        // 如在此处退出或 SQLite 提交失败，状态仍为 writing/failed，下次必然重试。
-        save('succeeded', outputHash, null)
-      })
+      const fingerprint = { size: before.size, mtimeMs: before.mtimeMs, ctimeMs: before.ctimeMs }
+
+      /* 轻量路径：元数据和文件指纹都匹配时完全跳过读取。 */
+      let skippedByFingerprint = false
+      if (canSkipAudioTags(readSaved(), metadataHash, null, fingerprint)) {
+        skippedByFingerprint = await audioFileOperations.run(async () => {
+          const latest = await lstat(source)
+          if (!isSameAudioFile(before, latest)) return false
+          return canSkipAudioTags(readSaved(), metadataHash, null, fingerprint)
+        })
+      }
+
+      if (skippedByFingerprint) {
+        result = 'skipped'
+      } else {
+        fileHash = await hashAudioFile(source)
+        const after = await lstat(source)
+        if (!isSameAudioFile(before, after)) throw new Error('检查期间音频文件发生变化，请重试')
+        await audioFileOperations.run(async () => {
+          let effectiveHash = fileHash!
+          let latest = await lstat(source)
+          if (!isSameAudioFile(after, latest)) {
+            /* 并行核对期间文件被替换：重新计算一次，随后仍由写入删除/替换锁保护。 */
+            effectiveHash = await hashAudioFile(source)
+            fileHash = effectiveHash
+            latest = await lstat(source)
+          }
+          const latestFingerprint = { size: latest.size, mtimeMs: latest.mtimeMs, ctimeMs: latest.ctimeMs }
+          const saved = readSaved()
+          if (canSkipAudioTags(saved, metadataHash, effectiveHash, latestFingerprint)) {
+            result = 'skipped'
+            /* 旧记录没有指纹：完整哈希确认未变后顺手补上，后续任务即可走轻量路径。 */
+            if (saved && (saved.file_size !== latest.size || saved.file_mtime_ms !== latest.mtimeMs || saved.file_ctime_ms !== latest.ctimeMs)) {
+              save('succeeded', saved.file_hash ?? effectiveHash, null, latestFingerprint)
+            }
+            return
+          }
+          save('writing', effectiveHash, null, latestFingerprint)
+          const outputHash = await this.runWorker({ songId, source, sourceHash: effectiveHash, values, binary: this.binary })
+          // 如在此处退出或 SQLite 提交失败，状态仍为 writing/failed，下次必然重试。
+          const outputStat = await lstat(source)
+          save('succeeded', outputHash, null, { size: outputStat.size, mtimeMs: outputStat.mtimeMs, ctimeMs: outputStat.ctimeMs })
+        })
+      }
     } catch (error) {
       const message = (error as NodeJS.ErrnoException).code === 'ENOENT' ? '音频文件或标签写入工具不存在' : error instanceof Error ? error.message : String(error)
       save('failed', fileHash, message)
