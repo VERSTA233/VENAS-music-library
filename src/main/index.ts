@@ -22,7 +22,12 @@ let libraryPaths: LibraryPaths | null = null
 let mainWindow: BrowserWindow | null = null
 let nowPlaying: ReturnType<typeof startNowPlaying> | null = null
 
-registerMediaScheme()
+function focusMainWindow(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  if (!mainWindow.isVisible()) mainWindow.show()
+  mainWindow.focus()
+}
 
 function createWindow(): void {
   const isWindows = process.platform === 'win32'
@@ -93,57 +98,72 @@ async function ensureLibraryRoot(): Promise<{ musicRoot: string; systemRoot: str
   return { musicRoot: root, systemRoot: root }
 }
 
-app.whenReady().then(async () => {
-  electronApp.setAppUserModelId('com.venas.app')
-  if (process.platform === 'win32') nativeTheme.themeSource = 'dark'
-  nowPlaying = startNowPlaying((command) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('playback:remoteCommand', command)
+function startApplication(): void {
+  app.whenReady().then(async () => {
+    electronApp.setAppUserModelId('com.venas.app')
+    if (process.platform === 'win32') nativeTheme.themeSource = 'dark'
+    nowPlaying = startNowPlaying((command) => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('playback:remoteCommand', command)
+    })
+    ipcMain.on('playback:updateNowPlaying', (event, state: NowPlayingState | null) => {
+      if (BrowserWindow.fromWebContents(event.sender) !== mainWindow) return
+      if (state === null) { nowPlaying?.update(null); return }
+      if (!state || typeof state.title !== 'string' || typeof state.artist !== 'string'
+        || typeof state.playing !== 'boolean' || !Number.isFinite(state.duration) || !Number.isFinite(state.position)) return
+      nowPlaying?.update(state)
+    })
+
+    let systemSuspended = false
+    const publishPowerState = (suspended: boolean): void => {
+      systemSuspended = suspended
+      broadcastToWindows('playback:systemSuspended', suspended)
+    }
+    // 独立于数据库维护，渲染进程重载或初始化期间也能取得当前状态。
+    ipcMain.handle('playback:getSystemSuspended', () => systemSuspended)
+    powerMonitor.on('suspend', () => publishPowerState(true))
+    powerMonitor.on('resume', () => publishPowerState(false))
+
+    app.on('browser-window-created', (_, window) => {
+      optimizer.watchWindowShortcuts(window)
+    })
+
+    const root = await ensureLibraryRoot()
+    if (!root) {
+      app.quit()
+      return
+    }
+
+    libraryPaths = initLibrary(root.musicRoot, root.systemRoot)
+    runDailyBackup(libraryPaths)
+    await repairMissingOggDurations(libraryPaths, getDatabase())
+    registerIpcHandlers(libraryPaths, audioOutputRuntime)
+    registerMediaProtocol(libraryPaths)
+
+    createWindow()
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
   })
-  ipcMain.on('playback:updateNowPlaying', (event, state: NowPlayingState | null) => {
-    if (BrowserWindow.fromWebContents(event.sender) !== mainWindow) return
-    if (state === null) { nowPlaying?.update(null); return }
-    if (!state || typeof state.title !== 'string' || typeof state.artist !== 'string'
-      || typeof state.playing !== 'boolean' || !Number.isFinite(state.duration) || !Number.isFinite(state.position)) return
-    nowPlaying?.update(state)
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+      app.quit()
+    }
   })
 
-  let systemSuspended = false
-  const publishPowerState = (suspended: boolean): void => {
-    systemSuspended = suspended
-    broadcastToWindows('playback:systemSuspended', suspended)
-  }
-  // 独立于数据库维护，渲染进程重载或初始化期间也能取得当前状态。
-  ipcMain.handle('playback:getSystemSuspended', () => systemSuspended)
-  powerMonitor.on('suspend', () => publishPowerState(true))
-  powerMonitor.on('resume', () => publishPowerState(false))
+  app.on('will-quit', () => nowPlaying?.dispose())
+}
 
-  app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
-  })
-
-  const root = await ensureLibraryRoot()
-  if (!root) {
-    app.quit()
-    return
-  }
-
-  libraryPaths = initLibrary(root.musicRoot, root.systemRoot)
-  runDailyBackup(libraryPaths)
-  await repairMissingOggDurations(libraryPaths, getDatabase())
-  registerIpcHandlers(libraryPaths, audioOutputRuntime)
-  registerMediaProtocol(libraryPaths)
-
-  createWindow()
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
-})
-
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
-    app.quit()
-  }
-})
-
-app.on('will-quit', () => nowPlaying?.dispose())
+/*
+ * 进程级单实例门：第二个进程拿不到锁，直接退出；第一个进程收到 second-instance 后
+ * 恢复并聚焦已有窗口。必须在 app ready 和数据库/IPC 初始化之前执行。
+ */
+const hasSingleInstanceLock = app.requestSingleInstanceLock()
+if (!hasSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => focusMainWindow())
+  registerMediaScheme()
+  startApplication()
+}

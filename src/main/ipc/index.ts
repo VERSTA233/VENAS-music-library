@@ -113,6 +113,8 @@ function relaunchAfterPathChange(): void {
     app.quit()
     return
   }
+  /* 先释放单实例锁，避免新进程在旧进程退出前拿不到锁而直接退出。 */
+  app.releaseSingleInstanceLock()
   app.relaunch()
   app.exit(0)
 }
